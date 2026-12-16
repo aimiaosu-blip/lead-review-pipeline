@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead review · Local lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ed;color:#142f3e;font:19px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,footer,nav,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{background:#142f3e;color:white;padding:19px 4%;font-weight:630;letter-spacing:.02em}
+i{font-style:normal;color:#9becce;margin-right:12px}small,.label,footer,code{font:600 15px/1.5 Menlo,monospace;letter-spacing:.035em}
+header small{color:#c5f5df}main{width:92%;max-width:1480px;margin:0 auto}nav{padding:26px 0 22px}
+h1{font:normal 43px/1.08 Georgia,serif;letter-spacing:-.035em;margin:0}
+button,select{font-family:inherit;font-size:18px;border-radius:8px;padding:13px 19px;background:#fff;color:inherit;border:1px solid #aabbb8;cursor:pointer}
+button{background:#116853;border:1px solid #116853;font-weight:650;color:#fff}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}button.reject{color:#8b4424;background:#fff7ee;border:1px solid #ddb9a3}
+#steps{display:grid;grid-template-columns:repeat(7,1fr);gap:24px;margin-bottom:25px}
+.step{position:relative;padding:14px 10px;border-radius:10px;background:white;border:1px solid #cbd7d0;text-align:center;white-space:nowrap;font-weight:580;color:#52656b}
+.step:after{position:absolute;content:"→";font-weight:400;right:-23px;top:36%;color:#80918f}
+.step:last-child:after{display:none}.step b{display:block;font-size:15px;margin-bottom:5px;font-family:Menlo,monospace}
+.done{color:#115442;border-color:#68af91;background:#cbefdc}.pending{color:#9d4319;background:#ffedda;border-color:#de945f}.blocked{background:#fde5db;border-color:#d37548;color:#842f17}
+.grid{display:grid;grid-template-columns:42fr 58fr;gap:22px;min-height:375px}
+article{background:white;border-radius:13px;border:1px solid #ccd7d1;padding:24px 30px;min-width:0}
+.label{color:#476168;text-transform:uppercase;margin-bottom:14px;display:block}
+h2{font-size:27px;letter-spacing:-.03em;line-height:1.18;margin:0 0 7px}p{margin:10px 0 15px}
+.quote{font:normal 26px/1.37 Georgia,serif;margin:10px 0 18px;letter-spacing:-.02em}
+em{font-style:normal;color:#145946;background:#caefdc}hr{height:1px;background:#e2e6df;border:0;margin:19px 0}
+code{color:#116853}.draft{white-space:pre-line;font-size:22px;line-height:1.43;max-width:54ch}
+pre{background:#172f3e;color:#b9efd6;font:19px/1.46 Menlo,monospace;white-space:pre-wrap;padding:16px 22px;margin:13px 0;border-radius:9px;overflow-wrap:anywhere}
+.note{font-size:17px;color:#506569}.alert{color:#a5441d}.actions{justify-content:flex-start;margin-top:17px}
+footer{margin-top:20px;color:#465b64;font-size:15px}footer b{color:#12614e}#detail{display:flex;flex-direction:column;justify-content:center}
+@media(max-width:1050px){.step{font-size:15px}#steps{gap:10px}.step:after{display:none}nav,.row{flex-wrap:wrap}.grid{grid-template-columns:1fr}header,footer{flex-wrap:wrap}}
+@media(max-width:720px){#steps{grid-template-columns:repeat(3,1fr)}h1{font-size:34px}article{padding:20px}pre,code{font-size:14px}.step{white-space:normal}button,select{font-size:16px;padding:10px}.actions{flex-wrap:wrap}.grid{gap:14px}.quote,.draft{font-size:20px}}
+</style>
+<header><span><i>●</i> LEAD REVIEW &nbsp; / &nbsp; Workflow lab</span><small>LOCAL SIMULATION &nbsp; · &nbsp; MOCK APIs &nbsp; · &nbsp; NO EMAIL</small></header>
+<main>
+<nav><h1 id="title">From signal to CRM</h1><div class="row"><select id="scenario" aria-label="Test scenario">
+<option value="normal">Verified expansion</option><option value="unsupported">Invented quote</option><option value="limited">Three rate limits</option><option value="retry">Recover after 429</option><option value="optout">Opted out</option>
+</select><button id="start">Run webhook →</button></div></nav>
+<div id="steps"></div>
+<div class="grid"><article id="source"></article><article id="detail" aria-live="polite"></article></div>
+<footer><span id="status">POST /webhook/lead-review-intake</span><span id="counter">HubSpot mock · 0 contacts</span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const names=['Webhook','Eligibility','Apollo','OpenAI','Evidence','Review','HubSpot'];
+const safe=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
+const label=t=>'<span class="label">'+t+'</span>';
+const pre=o=>'<pre>'+safe(JSON.stringify(o,null,2))+'</pre>';
+let state, lead,stage, total=0;
+function render(n) {
+  stage=n;
+  const s=state||{}, p=s.review?.properties||s.contact, t=s.status;
+  const bad={input_blocked:1,rate_limited:2,evidence_blocked:4,review_declined:5,duplicate:6}[t];
+  const fail=bad!==undefined&&n>bad;
+  const review=n===6&&t==='review';
+  const raw=s.response?.output?.[0]?.content?.[0]?.text;
+  const result=raw?JSON.parse(raw):{};
+  const current=s.lead||lead;
+  let source=safe(current.signal);
+  if(n>=5&&s.review)source=source.replace(safe(s.review.quote),'<em>'+safe(s.review.quote)+'</em>');
+  el('steps').innerHTML=names.map((v,i)=>{
+    const cls=fail&&bad===i?'blocked':review&&i===5?'pending':i<n?'done':'';
+    return '<div class="step '+cls+'"><b>'+(cls==='done'?'✓':cls==='blocked'?'×':cls==='pending'?'…':'0'+(i+1))+'</b>'+v+'</div>'
+  }).join('');
+  el('source').innerHTML=label('01 &nbsp; / &nbsp; Incoming lead')+'<h2>'+safe(current.firstName)+' &nbsp;·&nbsp; '+safe(current.domain)+'</h2><code>'+safe(current.email)+'</code><hr>'+label('Company update')+'<p class="quote">'+source+'</p><div class="note">Authorized &nbsp; <b>Yes</b> &nbsp; &nbsp; Opted out &nbsp; <b>'+ (current.optOut?'Yes':'No')+'</b></div>';
+  let title='From signal to CRM', detail=label('02 &nbsp; / &nbsp; Test bench')+'<h2>Can this lead enter the CRM?</h2><p>Verify the company, inspect the source and approve the exact message that will be saved.</p>'+pre({domain:current.domain,authorized:true,optOut:current.optOut});
+  if(n===1){title='Receive one lead';detail=label('Local webhook')+'<h2>POST /webhook/lead-review-intake</h2>'+pre({firstName:current.firstName,email:current.email,domain:current.domain,signal:current.signal})}
+  if(n===2){title='Check permission';detail=label('Input policy')+'<h2>Eligible for enrichment</h2><p>The email domain matches the account. Both permission fields pass.</p>'+pre({authorized:true,optOut:false,domain:current.domain})}
+  if(n===3){title='Match the company';detail=label('Apollo &nbsp; / &nbsp; Mock response')+'<h2>Exact domain match</h2>'+pre({name:s.company,primary_domain:current.domain})+'<p>Lookup attempts &nbsp; <b>'+s.attempts+'</b></p>'}
+  if(n===4||n===5){title=n===4?'Extract a business signal':'Verify the quoted text';detail=label('OpenAI Responses &nbsp; / &nbsp; Mock output')+'<h2>'+(n===4?'Structured output':'Quote found in the update')+'</h2>'+pre(result)+'<p>'+(n===4?'Strict schema · Two required fields · No extra keys':'The highlighted passage matches exactly. A reviewer still checks the meaning.')+'</p>'}
+  if(n===6&&p){title='Review before writing';detail=label('Human approval &nbsp; / &nbsp; Pending')+'<h2>Draft for '+safe(p.company)+'</h2><p class="draft">'+safe(p.outreach_draft)+'</p><div class="actions"><button id="approve">Approve &amp; save</button><button class="reject" id="reject">Reject</button></div>'}
+  if(n===7&&s.contact){title='One new contact';detail=label('HubSpot &nbsp; / &nbsp; Local contact · '+safe(s.contact.id))+'<h2>'+safe(p.firstname)+' &nbsp;·&nbsp; '+safe(p.company)+'</h2><code>'+safe(p.email)+'</code><hr>'+label('outreach_draft')+'<div class="draft">'+safe(p.outreach_draft)+'</div>'}
+  if(fail){
+    const messages={input_blocked:['Opt-out respected','No enrichment, model request or CRM write.'],rate_limited:['Retry budget exhausted','429  →  429  →  429. The lookup stops after three attempts. No model or CRM call follows.'],evidence_blocked:['Unsupported quote','The quote introduces three centres. The source mentions only a second centre.'],review_declined:['Review declined','The draft was discarded.'],duplicate:['Contact already exists','The original contact stays unchanged.']};
+    title='No new CRM write';
+    detail=label('Stopped &nbsp; / &nbsp; '+safe(t))+'<h2 class="alert">'+messages[t][0]+'</h2>'+(t==='evidence_blocked'?pre(result):'')+'<p>'+messages[t][1]+'</p><code>New contacts &nbsp; 0</code>';
+  }
+  el('title').textContent=title;
+  el('detail').innerHTML=detail;
+  el('status').textContent=n===0?'POST /webhook/lead-review-intake':fail?t:review?'202 · Awaiting reviewer':n===7?'Saved locally · No email sent':'Replaying local trace · Step '+n;
+  el('counter').textContent='HubSpot mock · '+total+(total===1?' contact':' contacts');
+  if(review)for(const id of ['approve','reject'])el(id).onclick=()=>decide(id);
+}
+async function decide(decision) {
+  const path=state.resumeUrl;
+  el('approve').disabled=el('reject').disabled=true;
+  state=await post(path,{decision});
+  total=(await (await fetch('/contacts')).json()).length;
+  render(decision==='approve'?7:6);
+  el('scenario').disabled=el('start').disabled=false;
+}
+async function begin(){
+  el('scenario').disabled=el('start').disabled=true;
+  state=await post('/webhook/lead-review-intake',{scenario:el('scenario').value});
+  const last={review:6,input_blocked:2,rate_limited:3,evidence_blocked:5}[state.status];
+  if(!last)throw Error(state.status);
+  for(let i=1;i<=last;i++){
+    render(i);
+    if(i<last) await new Promise(resolve=>setTimeout(resolve,900));
+  }
+  if(last!==6)el('scenario').disabled=el('start').disabled=false;
+}
+el('start').disabled=true;
+el('start').onclick=()=>begin().catch(e=>{el('detail').textContent='Request failed. Reload the demo. '+e.message;});
+el('scenario').onchange=()=>{state=null;lead.optOut=el('scenario').value==='optout';render(0)};
+async function init(){
+  lead=await(await fetch('/fixtures')).json();
+  total=(await(await fetch('/contacts')).json()).length;
+  render(0);el('start').disabled=false;
+}
+init();
+</script></html>

@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["topic", "quote"],
+  "properties": {
+    "topic": {"type": "string", "enum": ["expansion", "hiring", "launch", "unknown"]},
+    "quote": {"type": "string"}
+  }
+}
